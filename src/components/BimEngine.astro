@@ -1,0 +1,136 @@
+---
+import Features from './Features.astro';
+
+const features = [
+  { title: 'BIM viewer', text: 'Open large building models in the browser. Nothing to install.' },
+  { title: 'Clash detection', text: 'Find where pipes, walls and beams collide, long before anything is built.' },
+  { title: '4D simulation', text: 'Link the model to the schedule and watch the building go up, phase by phase.' },
+];
+
+const files = [
+  { name: 'Tower_A_Arch.rvt', status: 'Converted', detail: '12,480 elements' },
+  { name: 'Tower_A_MEP.ifc', status: 'Converted', detail: '8,215 elements' },
+  { name: 'Site_Civil.rvt', status: 'Converting', progress: 64 },
+];
+
+const props = [
+  ['Category', 'Walls'],
+  ['Level', 'Level 2'],
+  ['Fire rating', '2 hr'],
+  ['Area', '18.6 m²'],
+  ['Phase', 'New construction'],
+];
+
+const clashes = [
+  { id: 'CL-014', pair: 'MEP × Architecture', at: 'Grid C/4', severity: 'High', tone: 'text-danger' },
+  { id: 'CL-015', pair: 'MEP × Structure', at: 'Grid D/2', severity: 'Medium', tone: 'text-warning' },
+  { id: 'CL-021', pair: 'Structure × Architecture', at: 'Grid B/6', severity: 'Low', tone: 'text-white/60' },
+];
+---
+
+<section id="bim" class="py-[var(--section-gap)]">
+  <div class="gutter grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-20">
+    <div>
+      <h2 class="text-display font-semibold">BIM Engine</h2>
+      <p class="mt-8 max-w-[34ch] text-lead">
+        Open any building model in a web browser, find problems before they reach site, and plan the build step by
+        step.
+      </p>
+    </div>
+
+    <!-- Right: one panel of the BIM Engine's own interface. Panes are told apart by tone:
+         the panel's ground shows through the 2px gaps between them. -->
+    <div data-ui class="grid gap-[2px] bg-ink-3 p-[2px] text-[14px] sm:grid-cols-5" aria-label="The BIM Engine at work: models, properties, an issue and clash results (illustrative)" role="figure">
+      <!-- Uploads -->
+      <section class="bg-ink-2 sm:col-span-5" aria-label="Models">
+        <h3 class="px-5 pb-2 pt-4 text-[13px] font-semibold text-white/60">Models</h3>
+        <ul class="pb-2">
+          {
+            files.map((f) => (
+              <li class="flex items-center justify-between gap-4 px-5 py-2.5">
+                <span class="min-w-0 truncate font-medium">{f.name}</span>
+                {f.progress ? (
+                  <span class="flex shrink-0 items-center gap-3 text-white/60">
+                    <span class="hidden sm:inline">{f.status}</span>
+                    <span class="block h-1.5 w-20 bg-ink-3" role="progressbar" aria-label={`${f.name} conversion`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={f.progress}>
+                      <span class="block h-full bg-primary" style={`width:${f.progress}%`} />
+                    </span>
+                    <span class="w-9 text-right tabular-nums">{f.progress}%</span>
+                  </span>
+                ) : (
+                  <span class="flex shrink-0 items-center gap-4">
+                    <span class="hidden text-success sm:inline">{f.status}</span>
+                    <span class="tabular-nums text-white/60">{f.detail}</span>
+                  </span>
+                )}
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <!-- Properties of the selected element -->
+      <section class="bg-ink-2 sm:col-span-2" aria-label="Properties">
+        <h3 class="px-5 pb-2 pt-4 text-[13px] font-semibold text-white/60">Properties</h3>
+        <p class="px-5 font-semibold">Basic Wall · Exterior 300mm</p>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 px-5 pb-5 pt-3">
+          {
+            props.map(([k, v]) => (
+              <>
+                <dt class="text-white/60">{k}</dt>
+                <dd>{v}</dd>
+              </>
+            ))
+          }
+        </dl>
+      </section>
+
+      <!-- An issue raised from the clash test -->
+      <section class="flex flex-col bg-ink-2 sm:col-span-3" aria-label="Issue">
+        <h3 class="px-5 pb-2 pt-4 text-[13px] font-semibold text-white/60">Issue 27 · Open</h3>
+        <p class="px-5 text-[15px] font-semibold">Duct clashes with beam B-12</p>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 px-5 pt-3">
+          <dt class="text-white/60">Assigned</dt>
+          <dd>MEP coordinator</dd>
+          <dt class="text-white/60">Due</dt>
+          <dd>14 Dec</dd>
+          <dt class="text-white/60">Element</dt>
+          <dd>Beam B-12</dd>
+        </dl>
+        <!-- A picture of the control, not a working one: a span, so it takes no focus. -->
+        <span class="mx-5 mb-5 mt-5 inline-flex min-h-9 w-fit items-center bg-ink-3 px-3 text-[13px] font-semibold sm:mt-auto">Share issue</span>
+      </section>
+
+      <!-- Clash results -->
+      <section class="overflow-x-auto bg-ink-2 pb-3 sm:col-span-5" aria-label="Clash results">
+        <h3 class="px-5 pb-2 pt-4 text-[13px] font-semibold text-white/60">Clash detection</h3>
+        <table class="w-full min-w-[30rem] text-left">
+          <thead class="text-white/60">
+            <tr>
+              <th scope="col" class="px-5 py-2 font-medium">Clash</th>
+              <th scope="col" class="px-5 py-2 font-medium">Disciplines</th>
+              <th scope="col" class="px-5 py-2 font-medium">Location</th>
+              <th scope="col" class="px-5 py-2 font-medium">Severity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              clashes.map((c, i) => (
+                <tr class:list={[i === 0 && 'bg-ink-3']}>
+                  <td class="px-5 py-2.5 font-medium">{c.id}</td>
+                  <td class="px-5 py-2.5">{c.pair}</td>
+                  <td class="px-5 py-2.5">{c.at}</td>
+                  <td class:list={['px-5 py-2.5 font-medium', c.tone]}>{c.severity}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <div class="gutter mt-20 lg:mt-28">
+    <Features items={features} />
+  </div>
+</section>

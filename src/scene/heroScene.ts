@@ -1,29 +1,27 @@
-// The scroll-driven BIM model behind the story sections (#story).
+// The BIM model in the hero (#bim), shown as the BIM Engine's viewer.
 //
-// One GSAP timeline holds every beat; ScrollTrigger scrubs it across #story.
-// Beats, in order: hero (slow turn), federation (disciplines separate),
-// clash (everything ghosts but the clash pair), review (a version wipe sweeps
-// across), to-site (camera goes top-down and the canvas fades out to the 2D
-// drawing section). Each beat spends its first part moving and the rest
-// holding still, so the copy beside it can be read.
+// Nothing moves on its own. The visitor picks a view with the buttons beside
+// it (setMode): model (assembled), disciplines (groups lifted apart and
+// labelled), clash (everything ghosts but the clash pair), 4D (the build
+// slider, setBuild, puts the groups up in build order). A switch eases the
+// camera and the model to the new view; dragging turns the model.
 //
 // The model is public/models/hero.glb, built by scripts/build-hero-model.mjs:
 // top-level nodes named site, structure, architecture, mep, interior, and the
 // clash pair as nodes named clash-a / clash-b.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { loadModel } from './loadModel';
 
-gsap.registerPlugin(ScrollTrigger);
-
-export const BEATS = ['hero', 'federation', 'clash', 'review', 'to-site'] as const;
-type Beat = (typeof BEATS)[number];
+export const MODES = ['model', 'disciplines', 'clash', 'sim4d'] as const;
+export type Mode = (typeof MODES)[number];
 
 const GROUPS = ['site', 'structure', 'mep', 'interior', 'architecture'] as const;
 type Group = (typeof GROUPS)[number];
+// The order the 4D beat builds in: site works, frame, envelope, services, fit-out.
+export const BUILD_ORDER: readonly Group[] = ['site', 'structure', 'architecture', 'mep', 'interior'];
+const BUILD_DROP = 1.5; // scene units a group rises through as it goes up
 
 // Stack order when the model separates, in building widths (the building is
 // scaled to SIZE units across). Architecture lifts highest so the MEP and
@@ -37,10 +35,9 @@ export const DISCIPLINE_COLOURS: Record<Group, string> = {
   interior: '#90b5cb',
   architecture: '#058dd8',
 };
-const CLASH_SPIN = 0.2; // turns of the model through the clash beat (see the timeline)
+const CLASH_SPIN = 0.2; // turns of the model in the clash view (its camera shot is framed for it)
 const CLASH_A = new THREE.Color('#ff2020');
 const CLASH_B = new THREE.Color('#ffb020');
-const GHOST = new THREE.Color('#29aae6');
 
 interface CameraKey { x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number }
 // What the timeline tweens: the camera on an orbit around its target (azimuth,
@@ -55,23 +52,25 @@ function toOrbit(k: CameraKey): OrbitKey {
 }
 
 // Positions relative to the model's centre, in scene units.
-const SHOTS: Record<Beat | 'clashClose' | 'plan', CameraKey> = {
+const SHOTS: Record<'hero' | 'viewer' | 'clash' | 'clashClose' | 'sim4d', CameraKey> = {
   hero: { x: 11, y: 6.5, z: 13, tx: 0, ty: 0.6, tz: 0, fov: 35 },
-  federation: { x: 17, y: 10, z: 19, tx: 0, ty: 3.8, tz: 0, fov: 38 },
+  viewer: { x: 17, y: 10, z: 19, tx: 0, ty: 3.8, tz: 0, fov: 38 },
   clash: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, fov: 30 }, // filled from the clash pair's position
   clashClose: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, fov: 30 },
-  review: { x: -12, y: 5.5, z: 12, tx: 0, ty: 0.8, tz: 0, fov: 35 },
-  'to-site': { x: 0.01, y: 22, z: 0.01, tx: 0, ty: 0, tz: 0, fov: 34 },
-  // Nearly straight down, on the review shot's bearing so the camera only tilts.
-  plan: { x: -0.4, y: 22, z: 0.4, tx: 0, ty: 0, tz: 0, fov: 34 },
+  sim4d: { x: -15.5, y: 8.5, z: 16.5, tx: 0, ty: 0.8, tz: 0, fov: 35 }, // pulled back: the site's walls run wide
 };
 
 export interface HeroSceneOptions {
   canvas: HTMLCanvasElement;
-  story: HTMLElement; // wraps the beat sections; each has data-beat="<beat>"
   modelUrl: string;
   labels?: HTMLElement; // container for discipline labels, positioned over the canvas
   onReady?: () => void;
+}
+
+export interface HeroScene {
+  setMode(mode: Mode): void;
+  setBuild(progress: number): void; // 4D: 0 bare site to 1 built
+  dispose(): void;
 }
 
 export function webglAvailable(): boolean {
@@ -139,8 +138,8 @@ function grainTexture(): THREE.DataTexture {
   return tex;
 }
 
-export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void> {
-  const { canvas, story, modelUrl, labels } = opts;
+export async function initHeroScene(opts: HeroSceneOptions): Promise<HeroScene> {
+  const { canvas, modelUrl, labels } = opts;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const weak = weakDevice();
 
@@ -162,7 +161,7 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
   const sun = new THREE.DirectionalLight('#ffffff', 1.6);
   sun.position.set(-7, 15, 9);
   sun.castShadow = !weak;
-  // Covers the building lifted apart in the federation beat as well.
+  // Covers the building lifted apart in the viewer beat as well.
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.mapSize.setScalar(window.innerWidth < 768 ? 1024 : 2048);
@@ -176,8 +175,7 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 400);
 
   // ---- model ------------------------------------------------------------
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(modelUrl);
+  const gltf = await loadModel(modelUrl);
   const model = gltf.scene;
 
   const groups = {} as Record<Group, THREE.Object3D>;
@@ -225,6 +223,7 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
   const mats: Mat[] = [];
   const clashMeshes: THREE.Mesh[] = [];
   const solidMeshes: THREE.Mesh[] = []; // opaque ones: they cast shadows and get edge lines
+  const meshGroup = new Map<THREE.Mesh, Group>();
   // The model has no UVs, so the grain is projected from three sides
   // (triplanar) in each group's own frame: it stays put on the surface while
   // the model turns and the groups lift apart. grainSpace takes a vertex there.
@@ -298,61 +297,31 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
       mesh.material = m;
       if (!src.transparent) {
         mesh.castShadow = mesh.receiveShadow = true;
-        if (!clash) solidMeshes.push(mesh);
+        if (!clash) { solidMeshes.push(mesh); meshGroup.set(mesh, g); }
       } else {
         mesh.receiveShadow = true;
       }
     });
   }
 
-  // The "previous version" for the review wipe: the same geometry drawn flat
-  // in brand blue, clipped to the other side of the same plane. It doubles the
-  // triangles only while the wipe runs, which phones handle, so every device gets it.
-  const wipePlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
-  const ghostPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
-  let ghost: THREE.Object3D | undefined;
-  const ghostMat = new THREE.MeshBasicMaterial({ color: GHOST, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [ghostPlane] });
-  {
-    ghost = model.clone(true);
-    ghost.traverse((o) => {
-      if (!(o as THREE.Mesh).isMesh) return;
-      (o as THREE.Mesh).material = ghostMat;
-      o.castShadow = o.receiveShadow = false;
-    });
-    ghost.visible = false;
-    root.add(ghost);
-  }
-
   // Crease lines on every solid mesh, like a drawn model. Built a few meshes
-  // per frame after the first render (after the ghost clone, which must not
-  // copy them), so the page does not stall on load.
+  // per frame after the first render, so the page does not stall on load.
+  // One line material per group, so a group's lines fade with it in the 4D beat.
   const EDGE_OPACITY = 0.32;
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#0b1a2a', transparent: true, opacity: EDGE_OPACITY, depthWrite: false });
+  const edgeMats = Object.fromEntries(GROUPS.map((g) => [g, new THREE.LineBasicMaterial({ color: '#0b1a2a', transparent: true, opacity: EDGE_OPACITY, depthWrite: false })])) as Record<Group, THREE.LineBasicMaterial>;
   const edgeQueue = [...solidMeshes];
   let edgeTimer = 0;
   const buildEdges = () => {
     const t0 = performance.now();
     while (edgeQueue.length && performance.now() - t0 < 8) {
       const mesh = edgeQueue.pop()!;
-      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), edgeMat);
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), edgeMats[meshGroup.get(mesh)!]);
       lines.raycast = () => {};
       mesh.add(lines);
     }
     needsRender = true;
     if (edgeQueue.length) edgeTimer = window.setTimeout(buildEdges, 16);
   };
-  const wipeBox = new THREE.Box3();
-  const wipeSize = new THREE.Vector3();
-  const wipeLine = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ color: '#29aae6', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  scene.add(wipeLine);
-  const wipeRight = new THREE.Vector3();
-  const corner = new THREE.Vector3();
-  const UP = new THREE.Vector3(0, 1, 0);
-  const Z = new THREE.Vector3(0, 0, 1);
-
   // Camera shots on the clash pair, now that the model is placed.
   // World matrices are stale until the first render; the boxes below need the placed model.
   scene.updateMatrixWorld(true);
@@ -361,11 +330,10 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
   if (!clashBox.isEmpty()) {
     // Only clash-a (the MEP element) decides the framing; the wall is long.
     const a = clashMeshes.find((m) => m.name === 'clash-a');
-    // The model has turned by CLASH_SPIN by the time the clash beat plays, so frame where the tank will be then.
+    // The model stands turned by CLASH_SPIN in the clash view, so frame where the tank is then.
     const focus = new THREE.Box3().setFromObject(a ?? clashMeshes[0]).getCenter(new THREE.Vector3())
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), CLASH_SPIN * Math.PI * 2);
-    // Look in at the tank from outside the building, a little off its own
-    // bearing; the beat then closes in with the lens, not by moving the camera.
+    // Look in at the tank from outside the building, a little off its own bearing.
     const bearing = Math.atan2(focus.x, focus.z) + 0.35;
     const el = 0.42, r = 12;
     const from = (fov: number): CameraKey => ({
@@ -391,7 +359,7 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
   // ---- animated state ----------------------------------------------------------
   // Each shot as an orbit key, its azimuth unwrapped against the shot before
   // so every swing takes the short way round.
-  const order = ['hero', 'federation', 'clash', 'clashClose', 'review', 'plan'] as const;
+  const order = ['hero', 'viewer', 'clash', 'clashClose', 'sim4d'] as const;
   const ORBITS = {} as Record<(typeof order)[number], OrbitKey>;
   order.forEach((name, i) => {
     const k = toOrbit(SHOTS[name]);
@@ -409,55 +377,42 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
     tint: 0, // discipline colour on each group
     ghost: 0, // 0 solid, 1 everything but the clash pair see-through
     clash: 0, // red/amber on the pair
-    wipe: -1, // -1 before the review, 0..1 sweep across, 2 done
     labels: 0,
-    fade: 1, // canvas opacity
   };
+  // 4D: 0 not yet built (sunk below the ground and see-through), 1 in place.
+  const build = Object.fromEntries(GROUPS.map((g) => [g, 1])) as Record<Group, number>;
 
-  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power2.inOut' } });
-  const move = 0.6; // share of each beat spent moving; the rest holds
-  const shot = (k: OrbitKey) => ({ ...k });
-
-  tl.addLabel('hero', 0)
-    .to(state, { spin: 0.12, duration: 1, ease: 'none' }, 0)
-    .addLabel('federation', 1)
-    .to(state, { ...shot(ORBITS.federation), lift: 1, tint: 1, duration: move }, 1)
-    .to(state, { labels: 1, duration: 0.2 }, 1 + move * 0.7)
-    .to(state, { spin: CLASH_SPIN, duration: 1, ease: 'none' }, 1)
-    .addLabel('clash', 2)
-    .to(state, { lift: 0, tint: 0, labels: 0, duration: move * 0.6 }, 2)
-    .to(state, { ...shot(ORBITS.clash), ghost: 1, clash: 1, duration: move }, 2)
-    .to(state, { ...shot(ORBITS.clashClose), duration: 1 - move, ease: 'none' }, 2 + move)
-    .addLabel('review', 3)
-    .to(state, { ...shot(ORBITS.review), ghost: 0, clash: 0, spin: 0.25, duration: move * 0.7 }, 3)
-    .fromTo(state, { wipe: 0 }, { wipe: 1, duration: 1 - move * 0.5, ease: 'power1.inOut', immediateRender: false }, 3 + move * 0.5)
-    .addLabel('to-site', 4)
-    .to(state, { wipe: 2, duration: 0.01 }, 4)
-    .to(state, { ...shot(ORBITS.plan), spin: 0.25, duration: move }, 4)
-    .to(state, { fade: 0, duration: 1 - move, ease: 'power1.in' }, 4 + move)
-    .addLabel('end', 5);
+  // Each view's resting state; a switch tweens state (and the 4D build) to it.
+  const VIEWS: Record<Mode, Partial<typeof state>> = {
+    model: { ...ORBITS.hero, spin: 0.12, lift: 0, tint: 0, labels: 0, ghost: 0, clash: 0 },
+    disciplines: { ...ORBITS.viewer, spin: 0.12, lift: 1, tint: 1, labels: 1, ghost: 0, clash: 0 },
+    clash: { ...ORBITS.clashClose, spin: CLASH_SPIN, lift: 0, tint: 0, labels: 0, ghost: 1, clash: 1 },
+    sim4d: { ...ORBITS.sim4d, spin: 0.25, lift: 0, tint: 0, labels: 0, ghost: 0, clash: 0 },
+  };
+  let mode: Mode = 'model';
+  let buildProgress = 1;
+  // The 4D build: group i goes up over the i-th fifth of the slider.
+  const buildTargets = (p: number) =>
+    Object.fromEntries(BUILD_ORDER.map((g, i) => [g, THREE.MathUtils.clamp(p * BUILD_ORDER.length - i, 0, 1)])) as Record<Group, number>;
+  Object.assign(state, VIEWS.model);
 
   // ---- apply + render --------------------------------------------------------------
-  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   const tmp = new THREE.Color();
   let needsRender = true;
-  // Hero only: a slow idle turn. Past the hero it eases to the nearest whole
-  // turn, so the later beats (and the clash shot) see the timeline's spin alone.
-  let idle = 0;
-  let last = 0;
   let casting = true;
+  const drag = { turn: 0 }; // turns added by dragging; a view switch eases it back to 0
 
-  function apply(time: number) {
-    const dt = Math.min(0.1, (time - (last || time)) / 1000);
-    last = time;
-    if (tl.time() < 1 && !reduced) idle += dt * 0.025;
-    else idle += (Math.round(idle) - idle) * Math.min(1, dt * 4);
-    root.rotation.y = (state.spin + idle) * Math.PI * 2;
+  function apply() {
+    root.rotation.y = (state.spin + drag.turn) * Math.PI * 2;
 
-    for (const g of GROUPS) groups[g].position.y = baseY[g] + (LIFT[g] / scale) * state.lift;
+    for (const g of GROUPS) {
+      groups[g].position.y = baseY[g] + (LIFT[g] / scale) * state.lift - ((1 - build[g]) * BUILD_DROP) / scale;
+      groups[g].visible = build[g] > 0.01;
+    }
     // The grain follows each group; render() would update these matrices too, but too late for the uniforms.
     root.updateMatrixWorld(true);
     for (const g of GROUPS) grainSpace[g].value.copy(groups[g].matrixWorld).invert();
+    // The ground stays through the 4D beat: the building goes up on it.
     ground.material.opacity = 1 - Math.max(state.lift, state.ghost);
     ground.visible = ground.material.opacity > 0.01;
     shadowCatcher.material.opacity = SHADOW * ground.material.opacity;
@@ -469,9 +424,11 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
       casting = cast;
       for (const mesh of solidMeshes) mesh.castShadow = cast;
     }
-    edgeMat.opacity = EDGE_OPACITY * (1 - state.ghost);
-    edgeMat.visible = edgeMat.opacity > 0.01;
-    edgeMat.clippingPlanes = state.wipe >= 0 && state.wipe <= 1 ? [wipePlane] : null;
+    for (const g of GROUPS) {
+      const em = edgeMats[g];
+      em.opacity = EDGE_OPACITY * (1 - state.ghost) * build[g] ** 2;
+      em.visible = em.opacity > 0.01;
+    }
 
     for (const e of mats) {
       if (e.clash) {
@@ -488,57 +445,16 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
         continue;
       }
       e.m.color.copy(e.colour).lerp(tmp.set(DISCIPLINE_COLOURS[e.group]), state.tint * 0.45);
-      const op = e.opacity * (1 - state.ghost * 0.93);
+      const op = e.opacity * (1 - state.ghost * 0.93) * build[e.group];
       e.m.opacity = op;
       e.m.transparent = e.transparent || op < 0.999;
       e.m.depthWrite = op >= 0.999;
-      e.m.clippingPlanes = state.wipe >= 0 && state.wipe <= 1 ? [wipePlane] : null;
     }
 
-    // Version wipe: a vertical plane sweeps left to right across the screen.
-    // Left of it is the new version, right of it the previous one in blue.
-    const sweeping = state.wipe >= 0 && state.wipe <= 1;
-    if (sweeping) {
-      // The screen's horizontal, from the camera's current shot.
-      wipeRight.set(-Math.sin(state.az), 0, -Math.cos(state.az)).cross(UP).normalize();
-      // Measured as the model stands now (it turns through the review); boxes only, so it is cheap.
-      // The building itself, not the panels and turbines out on the site.
-      wipeBox.setFromObject(groups.architecture).getSize(wipeSize);
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < 8; i++) {
-        corner.set(i & 1 ? wipeBox.max.x : wipeBox.min.x, 0, i & 2 ? wipeBox.max.z : wipeBox.min.z);
-        const d = corner.dot(wipeRight);
-        lo = Math.min(lo, d);
-        hi = Math.max(hi, d);
-      }
-      const c = THREE.MathUtils.lerp(lo, hi, state.wipe);
-      wipePlane.normal.copy(wipeRight).negate();
-      wipePlane.constant = c; // keeps right·p <= c
-      ghostPlane.normal.copy(wipeRight);
-      ghostPlane.constant = -c; // keeps right·p >= c
-      wipeBox.getCenter(corner);
-      wipeLine.position.copy(corner).addScaledVector(wipeRight, c - corner.dot(wipeRight));
-      wipeLine.quaternion.setFromUnitVectors(Z, wipeRight);
-      const across = Math.hypot(wipeSize.x, wipeSize.z);
-      wipeLine.scale.set(across, wipeSize.y * 1.05, 1);
-    }
-    wipeLine.material.opacity = sweeping ? 0.14 * Math.sin(Math.PI * state.wipe) + 0.04 : 0;
-    wipeLine.visible = sweeping;
-    if (ghost) {
-      ghost.visible = sweeping;
-      ghost.rotation.copy(model.rotation);
-      ghostMat.opacity = sweeping ? 0.28 : 0;
-      // the ghost hangs off root beside model, so copy model's placement
-      ghost.position.copy(model.position);
-      ghost.scale.copy(model.scale);
-    }
-
-    pointer.x += (pointer.tx - pointer.x) * 0.06;
-    pointer.y += (pointer.ty - pointer.y) * 0.06;
     const flat = Math.cos(state.el) * state.r;
     camera.position.set(
-      state.tx + Math.sin(state.az) * flat + pointer.x * 0.6,
-      state.ty + Math.sin(state.el) * state.r + pointer.y * 0.4,
+      state.tx + Math.sin(state.az) * flat,
+      state.ty + Math.sin(state.el) * state.r,
       state.tz + Math.cos(state.az) * flat,
     );
     camera.lookAt(state.tx, state.ty, state.tz);
@@ -546,7 +462,6 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
       camera.fov = state.fov;
       camera.updateProjectionMatrix();
     }
-    canvas.style.opacity = String(state.fade);
 
     if (labels) {
       labels.style.opacity = String(state.labels);
@@ -572,128 +487,83 @@ export async function initHeroScene(opts: HeroSceneOptions): Promise<() => void>
     // Narrow screens: pull back so the building still fits across.
     camera.zoom = Math.min(1, camera.aspect / 1.1);
     // Wide screens: the copy runs down the left third (Story.astro), so shift
-    // the view to put the model in the right two thirds. Phones keep it centred
-    // above the copy panel.
-    // Phones and tablets: the copy panel takes the bottom of the screen, so lift the model into the top part.
-    if (w >= 1024) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
-    else camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+    // the view to put the model in the right two thirds. Phones and tablets
+    // give the model its own block above the copy, so it stays centred.
+    if (w >= 1024) camera.setViewOffset(w, h, -w * (w >= 1280 ? 0.24 : 0.2), 0, w, h); // wide screens: a little further, clear of the hero sentence
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     needsRender = true;
   }
 
-  // ---- scroll wiring ----------------------------------------------------------------
-  let trigger: ScrollTrigger | undefined;
-  let offRefresh = () => {};
-  const beatTriggers: ScrollTrigger[] = [];
-  if (reduced) {
-    // No scrubbed motion: each section jumps the model to its beat's resting state.
-    for (const section of story.querySelectorAll<HTMLElement>('[data-beat]')) {
-      const beat = section.dataset.beat as Beat;
-      const i = BEATS.indexOf(beat);
-      const at = i + 0.99;
-      beatTriggers.push(ScrollTrigger.create({
-        trigger: section,
-        start: 'top center',
-        end: 'bottom center',
-        onToggle: (self) => { if (self.isActive) { tl.seek(at); needsRender = true; } },
-      }));
-    }
-    tl.seek(0.99);
-  } else {
-    // Beat i plays against its own section, not an even share of #story: it
-    // moves while the section rises from the bottom of the screen to a quarter
-    // down (when its copy panel arrives), then holds until the next section
-    // starts to enter. Sections differ in height, so the map is piecewise.
-    const sections = BEATS.map((b) => story.querySelector<HTMLElement>(`[data-beat="${b}"]`)!);
-    let stops: { s: number; t: number }[] = [];
-    const measure = () => {
-      const vh = window.innerHeight;
-      stops = [];
-      sections.forEach((el, i) => {
-        const top = el.getBoundingClientRect().top + window.scrollY;
-        stops.push({ s: top - vh, t: i }, { s: top - vh * 0.25, t: i + move }, { s: top + el.offsetHeight - vh, t: i + 1 });
-      });
-    };
-    const timeAt = (s: number) => {
-      if (s <= stops[0].s) return 0;
-      for (let k = 1; k < stops.length; k++) {
-        const a = stops[k - 1], b = stops[k];
-        if (s <= b.s) return b.s === a.s ? b.t : a.t + ((s - a.s) / (b.s - a.s)) * (b.t - a.t);
-      }
-      return BEATS.length;
-    };
-    measure();
-    ScrollTrigger.addEventListener('refresh', measure);
-    offRefresh = () => ScrollTrigger.removeEventListener('refresh', measure);
-    const playhead = { t: 0 };
-    trigger = ScrollTrigger.create({
-      trigger: story,
-      start: 'top bottom',
-      end: 'bottom top',
-      onRefresh: () => { tl.time(timeAt(window.scrollY)); needsRender = true; },
-      onUpdate: () => {
-        // A short catch-up keeps fast flicks smooth; Lenis already smooths the scroll itself.
-        gsap.to(playhead, {
-          t: timeAt(window.scrollY), duration: 0.5, ease: 'power3.out', overwrite: true,
-          onUpdate: () => { tl.time(playhead.t); needsRender = true; },
-        });
-      },
-    });
-    tl.time(timeAt(window.scrollY));
+  // ---- views, the 4D slider and dragging -----------------------------------------
+  const ease = { duration: reduced ? 0 : 1.1, ease: 'power2.inOut', overwrite: true };
+  const touch = () => { needsRender = true; };
+  function setMode(next: Mode) {
+    if (next === mode) return;
+    mode = next;
+    gsap.to(state, { ...VIEWS[next], ...ease, onUpdate: touch });
+    gsap.to(drag, { turn: 0, ...ease, onUpdate: touch });
+    // Every view but 4D shows the whole building; 4D shows the slider's stage.
+    gsap.to(build, { ...buildTargets(next === 'sim4d' ? buildProgress : 1), ...ease, onUpdate: touch });
   }
+  function setBuild(p: number) {
+    buildProgress = THREE.MathUtils.clamp(p, 0, 1);
+    if (mode !== 'sim4d') return;
+    gsap.to(build, { ...buildTargets(buildProgress), duration: reduced ? 0 : 0.35, ease: 'power2.out', overwrite: true, onUpdate: touch });
+  }
+
+  let dragFrom: { x: number; turn: number } | undefined;
+  const onDown = (e: PointerEvent) => {
+    dragFrom = { x: e.clientX, turn: drag.turn };
+    gsap.killTweensOf(drag);
+    canvas.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!dragFrom) return;
+    drag.turn = dragFrom.turn + (e.clientX - dragFrom.x) / Math.max(400, canvas.clientWidth);
+    needsRender = true;
+  };
+  const onUp = () => { dragFrom = undefined; };
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
 
   // Render only while the canvas is on screen and something is moving.
   let visible = true;
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) needsRender = true; });
   io.observe(canvas);
-  const onPointer = (e: PointerEvent) => {
-    if (reduced || e.pointerType !== 'mouse') return;
-    pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
-    pointer.ty = -((e.clientY / window.innerHeight) * 2 - 1);
-  };
-  window.addEventListener('pointermove', onPointer, { passive: true });
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
-  // Fonts and images settle after the first paint and change where each beat's
-  // section sits; re-measure (the refresh listener above) whenever #story resizes.
-  let refreshQueued = 0;
-  const storyRo = new ResizeObserver(() => {
-    cancelAnimationFrame(refreshQueued);
-    refreshQueued = requestAnimationFrame(() => ScrollTrigger.refresh());
-  });
-  storyRo.observe(story);
   resize();
 
   let raf = 0;
-  const loop = (time: number) => {
+  const loop = () => {
     raf = requestAnimationFrame(loop);
-    if (!visible) return;
-    const settling = Math.abs(pointer.tx - pointer.x) + Math.abs(pointer.ty - pointer.y) > 0.001;
-    const idling = (tl.time() < 1 && !reduced) || Math.abs(Math.round(idle) - idle) > 0.0005;
-    if (!needsRender && !settling && !idling) return;
+    if (!visible || !needsRender) return;
     needsRender = false;
-    apply(time);
+    apply();
     renderer.render(scene, camera);
   };
   raf = requestAnimationFrame(loop);
   edgeTimer = window.setTimeout(buildEdges, 100);
   opts.onReady?.();
-  if (import.meta.env.DEV) Object.assign(window, { __hero: { state, camera, tl, root, SHOTS, ORBITS, renderer, scene } });
+  if (import.meta.env.DEV) Object.assign(window, { __hero: { state, build, camera, root, SHOTS, ORBITS, renderer, scene, setMode, setBuild } });
 
-  return () => {
+  const dispose = () => {
     cancelAnimationFrame(raf);
     clearTimeout(edgeTimer);
-    trigger?.kill();
-    offRefresh();
-    for (const t of beatTriggers) t.kill();
-    tl.kill();
+    gsap.killTweensOf([state, build, drag]);
     io.disconnect();
     ro.disconnect();
-    storyRo.disconnect();
-    cancelAnimationFrame(refreshQueued);
-    window.removeEventListener('pointermove', onPointer);
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointercancel', onUp);
     envTex.dispose();
     grainMap.dispose();
+    for (const m of Object.values(edgeMats)) m.dispose();
     renderer.dispose();
   };
+  return { setMode, setBuild, dispose };
 }

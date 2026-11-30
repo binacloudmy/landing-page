@@ -1,91 +1,274 @@
 ---
-import { DEMO_URL } from '../config';
+import Features from './Features.astro';
 
-// Copy is limited to what bina-ai's code and docs support; the claim-to-file map is in the build report.
-const exchange = [
-  { who: 'You', text: 'Tag semua pintu kat Aras 2.' },
-  { who: 'Bina AI', text: 'Found the doors on Level 2 and the tag family to use. Ready to tag them in this view. Confirm?' },
-  { who: 'You', text: 'Confirm.' },
-  { who: 'Bina AI', text: 'Tagged the doors on Level 2 and read the model back to check every one has its tag. Two doors have no Mark; listed below.' },
+const features = [
+  { title: 'Ask the model', text: 'Find elements, quantities and clashes by asking in plain words.' },
+  { title: 'Read drawings and documents', text: 'Pull schedules and details out of PDFs and drawings in seconds.' },
+  { title: 'Understand site photos', text: 'Spot progress, defects and safety risks in photos taken on site.' },
 ];
 
-const also = [
-  {
-    title: 'JKR compliance',
-    text: 'Ask what JKR requires, in English or Bahasa Malaysia. Answers come from the ingested JKR specification, and codified rules run as checks, not guesses, with suggested fixes.',
-  },
-  {
-    title: 'MS Project',
-    text: 'Read a programme file and ask it questions: what blocks handover, what is Ali working on, when does foundation work start.',
-  },
-  {
-    title: 'Maintenance and cost',
-    text: 'A maintenance-management assistant and cost services (insights, matching and review) run on the same platform.',
-  },
+const presets = [
+  'List the clashes on Level 2',
+  'Extract the door schedule from A-201.pdf',
+  'What does this site photo show?',
+  'Check Level 3 against the egress rules',
 ];
 ---
 
-<!-- CLAIMS PENDING SIGN-OFF: see report -->
-<section id="ai" class="py-[var(--section-gap)]">
+<section id="ai" class="bg-ink-2 py-[var(--section-gap)]">
   <div class="gutter">
-    <p class="text-small font-semibold text-bina-blue">Bina AI</p>
-    <h2 class="mt-3 max-w-[14ch] text-display font-semibold">A copilot for drafters.</h2>
-  </div>
+    <h2 class="text-display font-semibold">BINA AI</h2>
+    <p class="mt-8 max-w-[44ch] text-lead">
+      The AI engine for construction. Ask about models, drawings, documents and site photos, in English or Bahasa
+      Malaysia, and get clear answers. Try it below.
+    </p>
 
-  <div class="gutter mt-16 grid gap-12 lg:grid-cols-[5fr_7fr] lg:gap-20">
-    <div>
-      <p class="text-lead text-white/80">
-        A chat pane inside Revit. Type what you want, in English or Bahasa Malaysia. The copilot plans the
-        steps, runs them against your live model, and reports back with real element counts.
-      </p>
-      <ul class="mt-10 space-y-6">
-        <li>
-          <h3 class="text-lead font-semibold">Asks before it changes anything</h3>
-          <p class="mt-1 text-white/75">Every change to the model waits for your confirmation, then the copilot reads the model back to check it happened.</p>
-        </li>
-        <li>
-          <h3 class="text-lead font-semibold">From CAD to model</h3>
-          <p class="mt-1 text-white/75">Walls, beams, columns and lighting generated from the layers of a linked DWG.</p>
-        </li>
-        <li>
-          <h3 class="text-lead font-semibold">Schedules, naming and QA</h3>
-          <p class="mt-1 text-white/75">Door and window schedules in JKR format, naming audits, bulk parameter edits, and pre-submission sweeps for duplicate walls and model warnings.</p>
-        </li>
-        <li>
-          <h3 class="text-lead font-semibold">Sheets and tags</h3>
-          <p class="mt-1 text-white/75">Place views on sheets, dimension grids and tag everything in a view.</p>
-        </li>
-      </ul>
-    </div>
+    <div id="ai-demo" class="mt-14 md:mt-20">
+      <div data-ui>
+        <input
+          id="ai-input"
+          type="text"
+          value={presets[0]}
+          aria-label="Ask BINA AI"
+          autocomplete="off"
+          spellcheck="false"
+          class="block w-full min-w-0 whitespace-nowrap border-0 bg-transparent p-0 font-semibold text-white"
+          style="font-size: clamp(32px, 5.5vw, 88px); letter-spacing: -0.035em; line-height: 1.15; caret-color: var(--color-primary);"
+        />
+      </div>
 
-    <div class="self-start bg-ink-2 p-6 sm:p-8 lg:p-10" role="figure" aria-label="Example conversation with Bina AI in Revit">
-      <p class="text-small text-polo-blue">In Revit, illustrative example</p>
-      <ol class="mt-6 space-y-5">
+      <div
+        id="ai-answer"
+        data-ui
+        aria-live="polite"
+        class="mt-10 max-w-[640px] bg-ink-3 p-5 text-[14px] leading-6 text-white sm:p-6"
+      >
+        <div data-answer="0">
+          <table class="w-full border-collapse text-left">
+            <thead class="text-white/70">
+              <tr data-row>
+                <th class="py-2 pr-4 font-medium">ID</th>
+                <th class="py-2 pr-4 font-medium">Disciplines</th>
+                <th class="py-2 pr-4 font-medium">Location</th>
+                <th class="py-2 font-medium">Severity</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-row>
+                <td class="py-2 pr-4">CL-014</td><td class="py-2 pr-4">MEP × Architecture</td><td class="py-2 pr-4">Grid C/4</td><td class="py-2 text-danger">High</td>
+              </tr>
+              <tr data-row>
+                <td class="py-2 pr-4">CL-015</td><td class="py-2 pr-4">MEP × Structure</td><td class="py-2 pr-4">Grid D/2</td><td class="py-2 text-warning">Medium</td>
+              </tr>
+              <tr data-row>
+                <td class="py-2 pr-4">CL-021</td><td class="py-2 pr-4">Structure × Architecture</td><td class="py-2 pr-4">Grid B/6</td><td class="py-2 text-white/70">Low</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="mt-3 text-white/80" data-row>3 clashes · from Tower_A federated model</p>
+        </div>
+
+        <div data-answer="1" hidden>
+          <table class="w-full border-collapse text-left">
+            <thead class="text-white/70">
+              <tr data-row>
+                <th class="py-2 pr-4 font-medium">Mark</th>
+                <th class="py-2 pr-4 font-medium">Type</th>
+                <th class="py-2 pr-4 font-medium">Size</th>
+                <th class="py-2 font-medium">Fire rating</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-row>
+                <td class="py-2 pr-4">D-201</td><td class="py-2 pr-4">Single leaf</td><td class="py-2 pr-4">900 × 2100</td><td class="py-2">1 hr</td>
+              </tr>
+              <tr data-row>
+                <td class="py-2 pr-4">D-202</td><td class="py-2 pr-4">Double leaf</td><td class="py-2 pr-4">1800 × 2100</td><td class="py-2">2 hr</td>
+              </tr>
+              <tr data-row>
+                <td class="py-2 pr-4">D-203</td><td class="py-2 pr-4">Single leaf</td><td class="py-2 pr-4">900 × 2100</td><td class="py-2">none</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="mt-3 text-white/80" data-row>3 doors · from drawing A-201, page 2</p>
+        </div>
+
+        <div data-answer="2" hidden>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+            <dt class="text-white/70" data-row>Activity</dt><dd data-row>Slab formwork, Level 3</dd>
+            <dt class="text-white/70" data-row>Progress</dt><dd data-row>About 60% of the bay shuttered</dd>
+            <dt class="text-white/70" data-row>Safety</dt><dd class="text-danger" data-row>1 worker without harness near edge</dd>
+            <dt class="text-white/70" data-row>Linked elements</dt><dd data-row>Slab S3-04</dd>
+          </dl>
+          <p class="mt-3 text-white/80" data-row>From photo IMG_2041, 28 Nov</p>
+        </div>
+
+        <div data-answer="3" hidden>
+          <ul class="space-y-2">
+            <li data-row>Pass · Exit width, stair C</li>
+            <li class="text-danger" data-row>Fail · Travel distance 52 m exceeds 45 m, corridor 3B</li>
+            <li data-row>Pass · Door swing, all exits</li>
+          </ul>
+          <p class="mt-3 text-white/80" data-row>2 of 3 rules pass · 1 element to fix</p>
+        </div>
+
+        <div data-answer="none" hidden>
+          <p data-row>Try one of the questions below.</p>
+        </div>
+      </div>
+
+      <div class="mt-8 flex flex-wrap gap-x-8 gap-y-3 max-sm:gap-3">
         {
-          exchange.map((m) => (
-            <li class={m.who === 'You' ? 'ml-auto max-w-[85%] bg-ink-3 p-4' : 'max-w-[92%] p-4 text-white/90'}>
-              <p class="text-small font-semibold text-bina-blue">{m.who}</p>
-              <p class="mt-1">{m.text}</p>
-            </li>
+          presets.map((q, i) => (
+            <button
+              type="button"
+              data-preset={i}
+              aria-pressed={i === 0 ? 'true' : 'false'}
+              class="text-left text-lead text-white/70 transition-colors hover:text-white aria-pressed:text-white max-sm:min-h-11 max-sm:bg-ink-3 max-sm:px-4 max-sm:py-3"
+            >
+              {q}
+            </button>
           ))
         }
-      </ol>
-      <p class="mt-8 text-small text-polo-blue">Actions: find doors on Level 2, confirm, tag in view, verify.</p>
+      </div>
     </div>
   </div>
 
-  <div class="gutter mt-24 grid gap-px sm:grid-cols-3">
-    {
-      also.map((a) => (
-        <div class="bg-ink-2 p-6 sm:p-8">
-          <h3 class="text-lead font-semibold">{a.title}</h3>
-          <p class="mt-3 text-white/75">{a.text}</p>
-        </div>
-      ))
-    }
-  </div>
-
-  <div class="gutter mt-12">
-    <a href={DEMO_URL} class="btn btn-primary">Talk to us about Bina AI</a>
+  <div class="gutter mt-20 lg:mt-28">
+    <Features items={features} />
   </div>
 </section>
+
+<script>
+  const root = document.getElementById('ai-demo');
+  const input = document.getElementById('ai-input') as HTMLInputElement | null;
+  const region = document.getElementById('ai-answer');
+
+  if (root && input && region) {
+    const presets = [
+      'List the clashes on Level 2',
+      'Extract the door schedule from A-201.pdf',
+      'What does this site photo show?',
+      'Check Level 3 against the egress rules',
+    ];
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-preset]'));
+    const panels = Array.from(region.querySelectorAll<HTMLElement>('[data-answer]'));
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let current = '0';
+    let typing = false;
+    let token = 0;
+    let swapId = 0; // only the latest requested answer is shown
+
+    const match = (text: string): string => {
+      const t = text.toLowerCase();
+      if (t.includes('clash')) return '0';
+      if (/door|schedule/.test(t)) return '1';
+      if (t.includes('photo')) return '2';
+      if (/egress|rule|check/.test(t)) return '3';
+      return 'none';
+    };
+
+    const show = (key: string, animate = true) => {
+      const next = panels.find((p) => p.dataset.answer === key);
+      const prev = panels.find((p) => p.dataset.answer === current);
+      if (!next) return;
+      const swap = () => {
+        panels.forEach((p) => (p.hidden = p !== next));
+        current = key;
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === key)));
+        if (!animate || reduced) return;
+        next.querySelectorAll<HTMLElement>('[data-row]').forEach((row, i) => {
+          row.animate(
+            [
+              { opacity: 0, transform: 'translateY(12px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 450, delay: i * 60, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'backwards' },
+          );
+        });
+      };
+      if (animate && !reduced && prev && prev !== next && !prev.hidden) {
+        // A timer, not the animation's finish event: that event can stall in a
+        // throttled tab, which would leave the old answer up.
+        const out = prev.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' });
+        const mine = ++swapId;
+        setTimeout(() => {
+          out.cancel();
+          if (mine === swapId) swap();
+        }, 150);
+      } else {
+        swap();
+      }
+    };
+
+    const ask = () => show(match(input.value));
+
+    buttons.forEach((b) =>
+      b.addEventListener('click', () => {
+        token++;
+        typing = false;
+        input.value = presets[Number(b.dataset.preset)];
+        ask();
+      }),
+    );
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        token++;
+        typing = false;
+        ask();
+      }
+    });
+    // The answer follows the visitor's typing, once they pause.
+    let pause = 0;
+    input.addEventListener('input', () => {
+      if (typing) return;
+      clearTimeout(pause);
+      pause = window.setTimeout(ask, 350);
+    });
+    input.addEventListener('focus', () => {
+      if (typing) {
+        token++;
+        typing = false;
+      }
+    });
+
+    if (!reduced) {
+      // Type the first question once the demo is in view. Its answer stays up
+      // meanwhile, so the section never shows an empty panel.
+      const full = presets[0];
+      input.value = '';
+      let started = false;
+      const finish = () => {
+        show('0');
+      };
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (started || !entries.some((e) => e.isIntersecting)) return;
+          started = true;
+          io.disconnect();
+          const mine = ++token;
+          typing = true;
+          let i = 0;
+          const step = () => {
+            if (mine !== token) {
+              if (!input.value) input.value = full;
+              ask();
+              return;
+            }
+            i++;
+            input.value = full.slice(0, i);
+            if (i < full.length) setTimeout(step, 40);
+            else {
+              typing = false;
+              finish();
+            }
+          };
+          step();
+        },
+        { threshold: 0.4 },
+      );
+      io.observe(root);
+    }
+  }
+</script>

@@ -11,8 +11,8 @@ export const APP_URL = 'https://app.bina.cloud';
 export const MOBILE_LOGIN_URL = '/redirect-task.html';
 export const DEMO_URL = 'https://calendly.com/binacloud/contact-sales';
 
-export const DEFAULT_TITLE = 'Home | Bina Cloud';
-export const DEFAULT_DESCRIPTION = 'Bina - Integrated Construction Management System';
+export const DEFAULT_TITLE = 'Bina Cloud | BIM, AI and AR engines for construction software';
+export const DEFAULT_DESCRIPTION = 'Bina Cloud builds the BIM Engine, BINA AI and the AR Engine: the technology construction software is built on.';
 
 export const CONTACT = {
   address:
@@ -24,10 +24,8 @@ export const CONTACT = {
 };
 
 export const NAV = [
-  { label: 'Design', href: '/#design' },
-  { label: 'Construction', href: '/#construction' },
-  { label: 'Bina AI', href: '/#ai' },
-  { label: 'Pricing', href: '/#pricing' },
-  { label: 'About', href: '/about-us' },
+  { label: 'BIM Engine', href: '/#bim' },
+  { label: 'BINA AI', href: '/#ai' },
+  { label: 'AR Engine', href: '/#ar' },
   { label: 'Contact', href: '/contacts' },
 ];

@@ -4,7 +4,7 @@ const year = new Date().getFullYear();
 ---
 
 <footer class="relative overflow-hidden bg-ink-2 pt-20 md:pt-28">
-  <div class="gutter grid gap-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+  <div class="gutter grid gap-12 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
     <address class="max-w-sm text-body not-italic text-white">
       <p>{CONTACT.address}</p>
       <p class="mt-4">
@@ -14,6 +14,15 @@ const year = new Date().getFullYear();
         <a href={`mailto:${CONTACT.email}`} class="hover:text-primary-hover">{CONTACT.email}</a>
       </p>
     </address>
+
+    <nav aria-label="Engines">
+      <h2 class="text-small font-semibold text-polo-blue">Engines</h2>
+      <ul class="mt-3 space-y-2">
+        <li><a href="/#bim" class="hover:text-primary-hover">BIM Engine</a></li>
+        <li><a href="/#ai" class="hover:text-primary-hover">BINA AI</a></li>
+        <li><a href="/#ar" class="hover:text-primary-hover">AR Engine</a></li>
+      </ul>
+    </nav>
 
     <nav aria-label="Legal">
       <h2 class="text-small font-semibold text-polo-blue">Legal</h2>

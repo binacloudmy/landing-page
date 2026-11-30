@@ -1,0 +1,80 @@
+---
+import { Image } from 'astro:assets';
+import poster from '../assets/hero-poster.webp';
+
+import Features from './Features.astro';
+
+const features = [
+  { title: 'Place it on site', text: 'The model finds the ground and stays in place as you walk around it.' },
+  { title: 'At full size', text: 'See the design life-size, exactly where it will stand.' },
+  { title: 'Tap for details', text: 'Tap any part of the model to see what it is and what it is made of.' },
+];
+---
+
+<section id="ar" class="py-[var(--section-gap)]">
+  <div class="gutter grid grid-cols-1 gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-20">
+    <div class="lg:order-2">
+      <h2 class="text-display font-semibold">AR Engine</h2>
+      <p class="mt-8 max-w-[34ch] text-lead">
+        Place the building model on the real site, at full size, and walk around it with a phone or tablet.
+      </p>
+    </div>
+
+    <div class="lg:order-1">
+      <!-- The AR view itself: the same model, placed on the ground as the AR Engine places it. -->
+      <div
+        id="ar-view"
+        data-ui
+        class="relative aspect-[4/5] w-full touch-pan-y overflow-hidden bg-ink-3 sm:aspect-[1/1]"
+        role="img"
+        aria-label="The BIM model placed on the ground in augmented reality, at full scale"
+      >
+        <canvas id="ar-canvas" class="absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing"></canvas>
+        <div id="ar-fallback" hidden class="absolute inset-0">
+          <Image src={poster} alt="" widths={[720, 1080]} sizes="(min-width: 1024px) 55vw, 100vw" class="h-full w-full object-cover object-right" />
+        </div>
+        <p class="absolute left-4 top-4 bg-ink/85 px-3 py-2 text-[13px] font-semibold" aria-live="polite">
+          <span id="ar-status">Anchored · 1:1</span>
+        </p>
+        <p class="absolute bottom-4 right-4 text-[13px] text-white/70">Drag to turn</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="gutter mt-20 lg:mt-28">
+    <Features items={features} />
+  </div>
+</section>
+
+<script>
+  const view = document.getElementById('ar-view')!;
+  const canvas = document.getElementById('ar-canvas') as HTMLCanvasElement;
+  const fallback = document.getElementById('ar-fallback')!;
+  const statusEl = document.getElementById('ar-status')!;
+  const LABELS = { searching: 'Finding a surface', found: 'Surface found', anchored: 'Anchored · 1:1' } as const;
+
+  const showFallback = () => {
+    canvas.hidden = true;
+    fallback.hidden = false;
+  };
+
+  // Load the scene only as the section comes near, so it never competes with the hero.
+  const near = new IntersectionObserver(
+    async ([e]) => {
+      if (!e.isIntersecting) return;
+      near.disconnect();
+      const { webglAvailable } = await import('../scene/heroScene');
+      if (!webglAvailable()) return showFallback();
+      const [{ default: modelUrl }, { initArScene }] = await Promise.all([
+        import('../assets/models/hero.glb?url'),
+        import('../scene/arScene'),
+      ]);
+      initArScene({ canvas, modelUrl, onStatus: (s) => (statusEl.textContent = LABELS[s]) }).catch((err) => {
+        console.error('[ar-scene]', err);
+        showFallback();
+      });
+    },
+    { rootMargin: '600px 0px' },
+  );
+  near.observe(view);
+</script>

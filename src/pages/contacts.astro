@@ -1,24 +1,10 @@
 ---
-import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
 import { CONTACT, DEMO_URL } from '../config';
-import meranti from '../assets/partners/meranti.png';
-import cloudAlpha from '../assets/partners/Cloud_Alpha.png';
-import unifi from '../assets/partners/unifi-logo-biz.png';
-import stsb from '../assets/partners/ST_SB.png';
-import magic from '../assets/partners/Magic.png';
-
-const partners = [
-  { src: meranti, alt: 'Meranti', h: 56 },
-  { src: cloudAlpha, alt: 'Cloud Alpha', h: 56 },
-  { src: unifi, alt: 'Unifi', h: 48 },
-  { src: stsb, alt: 'ST SB', h: 56 },
-  { src: magic, alt: 'Magic', h: 56 },
-];
 ---
 
-<Base title="BINA | Contacts" description="Cloud-based Construction Project Management Software">
+<Base title="Contact | Bina Cloud" description="Talk to Bina Cloud about the BIM Engine, BINA AI and the AR Engine.">
   <PageHead>
     <Fragment slot="title">Contact Us</Fragment>
     <p>
@@ -75,15 +61,4 @@ const partners = [
     </div>
   </section>
 
-  <section class="bg-white py-12" aria-label="Customers">
-    <ul class="gutter flex flex-wrap items-center justify-center gap-x-12 gap-y-8">
-      {
-        partners.map((p) => (
-          <li>
-            <Image src={p.src} alt={p.alt} height={p.h * 2} widths={[160, 320]} sizes="160px" class="w-auto max-w-[40vw] object-contain" style={`height:${p.h}px`} />
-          </li>
-        ))
-      }
-    </ul>
-  </section>
 </Base>

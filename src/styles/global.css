@@ -4,6 +4,8 @@
 @theme {
   --color-primary: #058dd8;
   --color-primary-hover: #29aae6;
+  /* The brand blue a step deeper, for white text on it (buttons, the closing field): 4.5:1 or better. */
+  --color-primary-deep: #0470ad;
   --color-bina-blue: #1ea8e0;
   --color-dark-blue: #1d6586;
   --color-polo-blue: #90b5cb;
@@ -12,7 +14,8 @@
   --color-gray-90: #585757;
   --color-gray-70: #969696;
   --color-success: #5bba5f;
-  --color-danger: #ff2020;
+  --color-danger: #ff5a5a; /* light enough to read on the ink surfaces (4.5:1) */
+  --color-warning: #f2a93b;
 
   /* Tone steps of the ink, for surfaces on the dark ground (no lines, no shadows). */
   --color-ink-2: #04223d;
@@ -61,6 +64,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Headlines break into even lines, never one orphan word on the last. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
 ::selection {
   background: var(--color-primary);
   color: #fff;
@@ -93,11 +103,11 @@ body {
     transform: translateY(1px);
   }
   .btn-primary {
-    background: var(--color-primary);
+    background: var(--color-primary-deep);
     color: #fff;
   }
   .btn-primary:hover {
-    background: var(--color-primary-hover);
+    background: var(--color-primary);
   }
   .btn-quiet {
     background: var(--color-ink-3);
