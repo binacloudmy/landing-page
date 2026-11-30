@@ -1,6 +1,12 @@
 # Bina Cloud marketing site
 
-Astro (static output) + Tailwind v4. Planned: three.js, GSAP ScrollTrigger and Lenis for the 3D scroll hero.
+Astro (static output) + Tailwind v4, three.js and GSAP.
+
+One page presents Bina Cloud's three engines (BIM Engine, BINA AI, AR Engine). The hero is a static 3D
+viewer (`src/components/Story.astro`, `src/scene/heroScene.ts`): buttons switch between the Model,
+Disciplines, Clash and 4D views, a slider builds the model up and dragging turns it. The AR Engine band
+shows the same model in `src/scene/arScene.ts`; `src/scene/loadModel.ts` downloads it once for both.
+Design spec and plan: `docs/superpowers/`.
 
 ```bash
 nvm use          # Node 26 (.nvmrc); Node 22 also works
@@ -27,7 +33,7 @@ Manual fallback: run `npm ci && npm run build` locally, then upload the contents
 
 ## Hero 3D model
 
-`src/assets/models/hero.glb` is the scroll story's model (Autodesk's Revit sample project), built in three steps with the local `bim-converter` Docker image:
+`src/assets/models/hero.glb` is the hero and AR model (Autodesk's Revit sample project), built in three steps with the local `bim-converter` Docker image:
 
 ```sh
 # 1. RVT -> .vsfx (stage the model as in/input.rvt; the engine skips names with spaces or underscores)
